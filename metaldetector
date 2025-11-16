@@ -1,0 +1,89 @@
+const byte pin_pulse = 0; 
+const byte pin_cap  = A1; 
+const byte pin_LED = 1;   
+
+
+const byte npulse = 75; 
+const int PULSE_DELAY = 5; 
+
+const long DETECTION_THRESHOLD = 800; 
+
+const int nmeas = 256; 
+long int sumsum = 0; 
+long int diff = 0; 
+long int skip = 0; 
+
+long unsigned int performMeasurement() {
+  int minval = 1024; 
+  int maxval = 0;
+  long unsigned int sum = 0;
+  
+  for (int imeas = 0; imeas < nmeas + 2; imeas++) {
+    pinMode(pin_cap, OUTPUT);
+    digitalWrite(pin_cap, LOW);
+    delayMicroseconds(20);
+    pinMode(pin_cap, INPUT);
+    
+    for (int ipulse = 0; ipulse < npulse; ipulse++) {
+      digitalWrite(pin_pulse, HIGH); 
+      delayMicroseconds(PULSE_DELAY); 
+      digitalWrite(pin_pulse, LOW); 
+      delayMicroseconds(PULSE_DELAY); 
+    }
+    
+    int val = analogRead(pin_cap); 
+    minval = min(val, minval);
+    maxval = max(val, maxval);
+    sum += val;
+    
+    digitalWrite(pin_LED, LOW); 
+  }
+  
+  sum -= minval; sum -= maxval;
+  return sum;
+}
+
+
+void setup() {
+  pinMode(pin_pulse, OUTPUT);
+  digitalWrite(pin_pulse, LOW);
+  pinMode(pin_cap, INPUT);
+  pinMode(pin_LED, OUTPUT);
+  digitalWrite(pin_LED, LOW);
+  
+  // Ambil inisiasi baseline (Stabilisasi)
+  long unsigned int initial_sum = 0;
+  for(int i = 0; i < 64; i++) {
+    initial_sum += performMeasurement();
+    delay(10); // Jeda antar sampling baseline
+  }
+  sumsum = initial_sum << 6; 
+}
+
+void loop() {
+  long unsigned int sum = performMeasurement();
+  long int avgsum = (sumsum + 32) >> 6;
+  diff = sum - avgsum;
+  
+  if (abs(diff) < avgsum >> 10) {  
+    sumsum = sumsum + sum - avgsum;
+    skip = 0;
+  } else {
+    skip++; 
+  }
+  
+  if (skip > 64) {
+
+    delay(1000); 
+    sumsum = sum << 6;
+    skip = 0;
+  }
+
+  if (abs(diff) > DETECTION_THRESHOLD) {
+    digitalWrite(pin_LED, HIGH);
+    delay(50); 
+    digitalWrite(pin_LED, LOW);
+  }
+  
+  delay(50);
+}
